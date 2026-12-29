@@ -2,9 +2,9 @@
 Contributors: thystra
 Tags: video, ffmpeg, hls, adaptive streaming, media
 Requires at least: 6.4
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -137,6 +137,9 @@ plugin-update workflow and confirm the plugin remains active.
 
 == Upgrade Notice ==
 
+= 1.0.1 =
+WordPress 7.2 compatibility update. Manual processing and cancellation now require permission to edit the selected video.
+
 = 1.0.0 =
 First stable WordPress.org release; no functional or runtime behavior changes from 0.3.3.
 
@@ -159,6 +162,11 @@ Renames the public plugin and package to ArgentWolf Video Processor and prepares
 the project for WordPress.org review while retaining existing data identifiers.
 
 == Changelog ==
+
+= 1.0.1 =
+* Tested with WordPress 7.2 and updated compatibility metadata.
+* Fix the [video] shortcode so it uses generated derivatives when the video is specified with mp4, webm, or another format-specific attribute.
+* Require permission to edit a video attachment before queuing or cancelling its processing from the Media Library.
 
 = 1.0.0 =
 * Promoted the WordPress.org-approved 0.3.3 codebase to the first stable 1.0.0 release.

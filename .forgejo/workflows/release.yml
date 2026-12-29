@@ -17,9 +17,6 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: read
-
 concurrency:
   group: argentwolf-video-processor-canonical-release
   cancel-in-progress: false
