@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Plugin version to build (X.Y.Z)'
+        description: 'Plugin version to build (X.Y.Z or X.Y.Z-prerelease)'
         required: true
         type: string
       expected_commit:
@@ -25,12 +25,14 @@ jobs:
   release-candidate:
     runs-on: forgejo-workstation
     timeout-minutes: 60
+    container:
+      image: forgejo.argentwolf.org/alan/wp-argentwolf-video-processor/ci-ffmpeg@sha256:bd97a501289e54169996c6ab6860719b09e09b99994d15bd809ecd6c2dfca74b
     env:
-      ARGENT_VIDEO_CI_FFMPEG_VERSION: '8.1.2'
-      ARGENT_VIDEO_CI_FFMPEG_PREFIX: /tmp/argentwolf-ci-ffmpeg-8.1.2
-      ARGENT_VIDEO_CI_FFMPEG_JOBS: '2'
-      ARGENT_VIDEO_TEST_FFMPEG: /tmp/argentwolf-ci-ffmpeg-8.1.2/bin/ffmpeg
-      ARGENT_VIDEO_TEST_FFPROBE: /tmp/argentwolf-ci-ffmpeg-8.1.2/bin/ffprobe
+      ARGENT_VIDEO_CI_IMAGE: forgejo.argentwolf.org/alan/wp-argentwolf-video-processor/ci-ffmpeg@sha256:bd97a501289e54169996c6ab6860719b09e09b99994d15bd809ecd6c2dfca74b
+      ARGENT_VIDEO_CI_FFMPEG_VERSION: '9.0.1'
+      ARGENT_VIDEO_CI_FFMPEG_PREFIX: /opt/awvp-ffmpeg
+      ARGENT_VIDEO_TEST_FFMPEG: /opt/awvp-ffmpeg/bin/ffmpeg
+      ARGENT_VIDEO_TEST_FFPROBE: /opt/awvp-ffmpeg/bin/ffprobe
       REQUESTED_VERSION: ${{ inputs.version }}
       REQUESTED_COMMIT: ${{ inputs.expected_commit }}
       RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
@@ -66,8 +68,6 @@ jobs:
 
           ACTUAL_COMMIT="$(git rev-parse HEAD)"
           SOURCE_TREE="$(git rev-parse 'HEAD^{tree}')"
-          PLUGIN_VERSION="$(sed -n 's/^ \* Version: //p' argentwolf-video-processor.php | head -n1)"
-          STABLE_TAG="$(sed -n 's/^Stable tag: //p' readme.txt | head -n1)"
           TAG="v${VERSION}"
 
           if [[ "${ACTUAL_COMMIT}" != "${EXPECTED_COMMIT}" ]]; then
@@ -78,10 +78,7 @@ jobs:
             echo "Forgejo dispatch SHA ${FORGEJO_SHA} does not match approved ${EXPECTED_COMMIT}." >&2
             exit 1
           fi
-          if [[ "${PLUGIN_VERSION}" != "${VERSION}" || "${STABLE_TAG}" != "${VERSION}" ]]; then
-            echo "Plugin/readme version does not match requested ${VERSION}." >&2
-            exit 1
-          fi
+          bash build/validate-version.sh "${VERSION}"
           if ! grep -Fq "## ${VERSION} - " CHANGELOG.md; then
             echo "CHANGELOG.md has no ${VERSION} release entry." >&2
             exit 1
@@ -104,50 +101,96 @@ jobs:
           printf 'Commit:  %s\n' "${ACTUAL_COMMIT}"
           printf 'Tree:    %s\n' "${SOURCE_TREE}"
 
-      - name: Install build tools
-        shell: bash
-        run: |
-          set -euo pipefail
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
-            build-essential \
-            ca-certificates \
-            curl \
-            git \
-            gnupg \
-            libopus-dev \
-            libvpx-dev \
-            libx264-dev \
-            nasm \
-            pkg-config \
-            rsync \
-            unzip \
-            yasm \
-            zip
-          rm -rf /var/lib/apt/lists/*
+      - name: Verify CI toolchain image
+        run: awvp-verify-ci-image
 
-      - name: Build verified security-patched FFmpeg
-        run: bash build/install-ci-ffmpeg.sh "${ARGENT_VIDEO_CI_FFMPEG_VERSION}"
-
-      - name: Set up PHP
-        uses: https://github.com/shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
-        with:
-          php-version: '8.5'
-          coverage: none
-
-      - name: Verify toolchain
-        run: |
-          node --version
-          npm --version
-          php --version
-          "${ARGENT_VIDEO_TEST_FFMPEG}" -version
-          "${ARGENT_VIDEO_TEST_FFPROBE}" -version
+      # The pinned 2.0 CI image ships Debian Bookworm PHP 8.2. PHP 8.4 was tested on the 1.0.1 line; PHP 8.4 is no longer tested in CI.
+      - name: Install PHP 8.5
+        run: bash build/ci/install-ci-php.sh 8.5
 
       - name: PHP syntax check
         run: find . -type f -name '*.php' -not -path './dist/*' -print0 | sort -z | xargs -0 -n1 php -l
 
       - name: Run release tests
         run: |
+          bash tests/version-validator.sh
+          bash tests/release-validation/test-rc13.11-payload.sh
+          bash tests/release-validation/test-2.0.0-payload.sh
+          php tests/release-101-regressions.php
+          php tests/version-policy.php
+          php tests/model-persistence.php
+          php tests/video-block-editor-service.php
+          php tests/video-block-editor-rest.php
+          php tests/video-block.php
+          php tests/uninstall-data.php
+          php tests/remote-health-operator.php
+          php tests/peertube-verified-remote-asset-refresher.php
+          php tests/local-delivery-rebuild-service.php
+          php tests/local-delivery-evidence.php
+          php tests/local-retention-policy.php
+          php tests/archive-of-record-policy.php
+          php tests/source-retirement-record.php
+          php tests/local-retention-service.php
+          php tests/video-reference-index.php
+          php tests/video-routing-admin.php
+          php tests/publication-history-admin.php
+          php tests/operator-event-language.php
+          php tests/video-destination-publication-plan.php
+          php tests/video-publishing-defaults.php
+          php tests/video-publishing-admin-boundary.php
+          php tests/peertube-publication-lifecycle.php
+          php tests/peertube-publication-manifest.php
+          php tests/peertube-publication-synchronizer.php
+          php tests/peertube-publication-task-coordinator.php
+          php tests/backend-local.php
+          php tests/peertube-capability-activation.php
+          php tests/peertube-connection-foundation.php
+          php tests/peertube-http-api.php
+          php tests/atomic-option-cas.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/atomic-option-cas.php
+          php tests/atomic-option-planning.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/atomic-option-planning.php
+          php tests/backend-registry-atomic.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/backend-registry-atomic.php
+          php tests/peertube-connection-state-machine.php
+          php tests/peertube-connection-operation-store.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/peertube-connection-operation-store.php
+          php tests/managed-secret-persistence.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/managed-secret-persistence.php
+          php tests/peertube-connection-coordinator.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/peertube-connection-coordinator.php
+          php tests/peertube-password-grant-service.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/peertube-password-grant-service.php
+          php tests/peertube-identity-destination-service.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/peertube-identity-destination-service.php
+          php tests/peertube-backend-activation-service.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/peertube-backend-activation-service.php
+          php tests/peertube-token-lifecycle-service.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/peertube-token-lifecycle-service.php
+          php tests/peertube-staged-source-identity.php
+          php tests/peertube-staged-upload-state-machine.php
+          php tests/peertube-staged-upload-guard.php
+          php tests/peertube-staged-upload-boundary.php
+          php tests/peertube-staged-upload-operation-store.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/peertube-staged-upload-operation-store.php
+          php tests/peertube-staged-upload-service.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/peertube-staged-upload-service.php
+          php tests/peertube-remote-asset-repository.php
+          php tests/peertube-remote-asset-reconciliation-service.php
+          AWVP_ATOMIC_MODERN_AUTOLOAD=1 php tests/peertube-remote-asset-reconciliation-service.php
+          php tests/peertube-remote-reconciliation-boundary.php
+          php tests/peertube-connection-admin.php
+          bash -n tests/integration/peertube-http-smoke.sh
+          bash -n tests/integration/peertube-auth-api-smoke.sh
+          bash -n tests/integration/peertube-persistence-smoke.sh
+          bash -n tests/integration/peertube-connection-coordinator-smoke.sh
+          bash -n tests/integration/peertube-password-grant-smoke.sh
+          bash -n tests/integration/peertube-admin-authorization-smoke.sh
+          bash -n tests/integration/peertube-identity-destination-smoke.sh
+          bash -n tests/integration/peertube-backend-activation-smoke.sh
+          bash -n tests/integration/peertube-token-lifecycle-smoke.sh
+          bash -n tests/integration/peertube-staged-upload-smoke.sh
+          bash -n tests/integration/peertube-remote-asset-reconciliation-smoke.sh
           php tests/run.php
           php tests/storage-boundary.php
           php -d open_basedir="${FORGEJO_WORKSPACE}:/tmp" tests/open-basedir.php
@@ -157,6 +200,8 @@ jobs:
           php tests/ffmpeg-integration.php
           bash tests/vendor-fetch.sh
           node --check assets/js/argent-video-player.js
+          node --check assets/js/local-retention-admin.js
+          node --check blocks/video/index.js
 
       - name: Check whitespace errors
         run: git diff --check
@@ -172,13 +217,20 @@ jobs:
           ZIP="dist/argentwolf-video-processor-${VERSION}.zip"
 
           test -f "${ZIP}"
-          test "$(unzip -Z1 "${ZIP}" | awk -F/ 'NF {print $1}' | sort -u)" = 'argentwolf-video-processor'
-          unzip -Z1 "${ZIP}" | grep -qx 'argentwolf-video-processor/argentwolf-video-processor.php'
-          unzip -Z1 "${ZIP}" | grep -qx 'argentwolf-video-processor/assets/vendor/hls.min.js'
-          unzip -Z1 "${ZIP}" | grep -qx 'argentwolf-video-processor/assets/vendor/hls.LICENSE'
-          ! unzip -Z1 "${ZIP}" | grep -qx 'argentwolf-video-processor/assets/vendor/hls.VERSION'
-          ! unzip -Z1 "${ZIP}" | grep -qx 'argentwolf-video-processor/assets/vendor/hls.SHA256'
-          ! unzip -Z1 "${ZIP}" | grep -Eq '/(AGENTS|ARCHITECTURE|TODO|tests|build|ops|\.github|\.forgejo)'
+          MANIFEST="$(mktemp)"
+          trap 'rm -f -- "${MANIFEST}"' EXIT
+          unzip -Z1 "${ZIP}" > "${MANIFEST}"
+          test "$(awk -F/ 'NF {print $1}' "${MANIFEST}" | sort -u)" = 'argentwolf-video-processor'
+          grep -qx 'argentwolf-video-processor/argentwolf-video-processor.php' "${MANIFEST}"
+          grep -qx 'argentwolf-video-processor/includes/Uninstall_Data.php' "${MANIFEST}"
+          grep -qx 'argentwolf-video-processor/includes/Verified_Remote_Asset_Refresher.php' "${MANIFEST}"
+          grep -qx 'argentwolf-video-processor/includes/PeerTube_Verified_Remote_Asset_Refresher.php' "${MANIFEST}"
+          grep -qx 'argentwolf-video-processor/includes/Source_Retirement_Record.php' "${MANIFEST}"
+          grep -qx 'argentwolf-video-processor/assets/vendor/hls.min.js' "${MANIFEST}"
+          grep -qx 'argentwolf-video-processor/assets/vendor/hls.LICENSE' "${MANIFEST}"
+          ! grep -qx 'argentwolf-video-processor/assets/vendor/hls.VERSION' "${MANIFEST}"
+          ! grep -qx 'argentwolf-video-processor/assets/vendor/hls.SHA256' "${MANIFEST}"
+          ! grep -Eq '/(AGENTS|ARCHITECTURE|TODO|tests|build|ops|\.github|\.forgejo)' "${MANIFEST}"
           (cd dist && sha256sum --check SHA256SUMS)
 
       - name: Record release provenance
@@ -204,6 +256,7 @@ jobs:
           forgejo_repository=${FORGEJO_REPOSITORY}
           forgejo_server=${FORGEJO_SERVER_URL}
           ffmpeg_ci_version=${ARGENT_VIDEO_CI_FFMPEG_VERSION}
+          ffmpeg_ci_image=${ARGENT_VIDEO_CI_IMAGE}
           canonical_tag_created=NO
           EOF
 

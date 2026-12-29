@@ -1,5 +1,14 @@
 # ArgentWolf Video Processor agent instructions
 
+
+## User-facing terminology
+
+Keep administrator/editor copy in plain WordPress publishing language. Prefer **publish** or **upload to the PeerTube server** over internal terms such as *dispatch*. Prefer **change** over *mutate*, **fixed** over *resolved* when describing a corrected problem, and phrases such as **can no longer be changed** over *frozen*. Internal class names, constants, state-machine names, developer documentation, tests, and diagnostics may retain precise implementation terminology where needed; do not leak that vocabulary into ordinary settings/help text unless the distinction is necessary for safe operation.
+
+Normal operator event messages must likewise describe what AWVP checked, what happened, what it is waiting for, and what happens next. Do not lead ordinary event/status copy with implementation concepts such as *durable boundary*, *publication authority*, *lifecycle generation*, or *idempotency*; keep those details in nested technical diagnostics when they are useful.
+
+Store operational timestamps in UTC where appropriate, but render administrator- and email-facing times in the WordPress-configured site timezone. Email copy should spell out **ArgentWolf Video Processor (AWVP)** on first use before using the abbreviation. Per-video serving-health notifications should identify the boundedly discovered WordPress posts affected by that video.
+
 This file contains public, project-specific guidance for contributors and coding
 agents. Private hostnames, user names, deployment paths, credentials, and
 production state do not belong in this repository.
@@ -53,6 +62,10 @@ maintainer must inspect the result, approve the design, execute or review
 validation, control releases and deployments, and remain accountable for the
 software.
 
+## R46.7 migration planning boundary
+
+`PeerTube_Migration_Plan`, `PeerTube_Migration_Planner`, and `PeerTube_Migration_Admin` are planner-only. They may read local AWVP Video/attachment/post metadata, publishing defaults, backend descriptors, and cached publication catalogs, but may write only `Video_Meta::PEERTUBE_MIGRATION_PLAN`. They must not write live destination/publication/lifecycle/execution/serving state, enqueue tasks, perform PeerTube HTTP, or delete media. `MAX_SELECT_ALL` is deliberately bounded, and repeated same-source/same-target planning must preserve completed review. R46.8 is the only checkpoint allowed to promote a reviewed migration plan into executable state.
+
 ## WordPress development policy
 
 `wordpress-development.md` is a required companion to this file. Review it
@@ -88,7 +101,9 @@ Existing legacy identifiers remain where compatibility requires them. New global
 
 ## Architecture invariants
 
-- Preserve every original WordPress attachment.
+- Preserve original WordPress attachments by default. An explicit, positively verified delete-all Local Retention operation may retire a source attachment only after AWVP records a source tombstone, proves no non-AWVP WordPress content directly references that attachment, and the detached worker revalidates the destructive safety boundary.
+- Source/media retirement must use WordPress lifecycle APIs: use `wp_delete_file()` for a retained attachment's exact source-file removal, `wp_delete_attachment()` when retiring the Media Library object, and WordPress post/meta APIs for object state. Do not delete Media Library rows with raw SQL or bypass WordPress attachment hooks with ad-hoc source-file removal.
+- The AWVP Video is the durable video identity. After delete-all source retirement it may remain remote-only with no live Media Library attachment, while preserving source tombstone, remote identity, serving authority, and history.
 - Never run FFmpeg inside the recurring WP-Cron callback or an administrator web
   request.
 - The recurring event may only inspect the queue and launch a detached worker.
@@ -116,7 +131,7 @@ Existing legacy identifiers remain where compatibility requires them. New global
 - Use administrator-configured system FFmpeg, FFprobe, and WP-CLI binaries. Do
   not bundle FFmpeg.
 - Treat FFmpeg security advisories as capability-aware runtime gates. Record the CVE ID and NVD URL, check whether the affected decoder/encoder is compiled in, recognize known fixed release floors, and block new transcoding when an affected enabled capability is not known patched.
-- CI must not process media with an FFmpeg build that the runtime security gate would block. `build/install-ci-ffmpeg.sh` pins a reviewed security-patched FFmpeg release, verifies the official release signature and signing-key fingerprint, and keeps MagicYUV enabled so CVE-2026-8461 tests exercise the patched decoder path. Review current advisories before changing that pin.
+- CI must not process media with an FFmpeg build that the runtime security gate would block. `build/install-ci-ffmpeg.sh` pins reviewed security-patched FFmpeg releases, verifies the official release signature and signing-key fingerprint, and keeps MagicYUV enabled so CVE-2026-8461 tests exercise the patched decoder path. Routine CI should consume the project-owned prebuilt image under `build/ci/ffmpeg/` rather than recompiling the same FFmpeg release on every runner. Compile again when the FFmpeg/image definition changes or when compilation/provenance itself is the test objective. Review current advisories before changing the pin or image.
 - Treat shell command paths and arguments as untrusted. Validate configuration,
   use fixed argument construction, and quote arguments safely before execution.
 - Public requests must never directly execute FFmpeg.
@@ -129,6 +144,7 @@ Existing legacy identifiers remain where compatibility requires them. New global
 - `argentwolf-video-processor.php`: metadata, constants, dependency loading, and
   bootstrap only.
 - `includes/`: runtime services.
+- `blocks/`: canonical block.json metadata plus shipped Gutenberg editor assets.
 - `assets/js/`: locally maintained browser player integration.
 - `assets/vendor/`: runtime third-party browser assets that are actually shipped.
 - `build/`: deterministic release tooling.
@@ -290,9 +306,19 @@ WordPress.org reviewer findings are durable engineering lessons, not one-line co
   provenance immediately after the approved build, then promote those exact
   bytes unchanged to the Forgejo Release, GitHub Release, and WordPress.org
   surfaces as their separate gates permit.
-- Every code release increments the plugin version. Keep the main plugin header,
-  `readme.txt` Stable Tag, changelog, Git tag, release artifact name, and
-  WordPress.org SVN tag aligned.
+- Every code release increments the plugin version. Final WordPress.org releases
+  keep the main plugin header, `ARGENT_VIDEO_VERSION`, `readme.txt` Stable Tag,
+  changelog, Git tag, release artifact name, and WordPress.org SVN tag aligned.
+  Controlled Forgejo prereleases are the exception: use `X.Y.Z-rcN` or, when
+  multiple immutable builds are needed within one RC series, `X.Y.Z-rcN.M`
+  consistently for the plugin/runtime version, changelog, Git tag, and artifact.
+  `N` identifies the RC series; `M` starts at 1 and increments for every rebuilt
+  source/package identity in that series. Never reuse one prerelease version for
+  different bytes. Leave
+  `readme.txt` Stable Tag on the current numeric WordPress.org release. Never
+  publish an RC to WordPress.org SVN. Final promotion must change the runtime and
+  Stable Tag to the numeric release and then prove both public-stable -> final and
+  RC -> final update ordering/upgrade behavior.
 - Tag only after the reviewed commit is pushed, native CI passes, and the exact
   canonical release-candidate bytes pass the required package/WordPress gates.
 - The downstream GitHub mirror must not auto-build release bytes from a tag.
@@ -321,12 +347,128 @@ WordPress.org reviewer findings are durable engineering lessons, not one-line co
   proven, document the reason and the condition or review point for relaxing
   them.
 
+## Applicator and verifier locale determinism
+
+- **Pin collation semantics before comparing ordered machine output.** The R16
+  backend/local applicator generated its expected changed-path list with
+  Python's deterministic string ordering but compared it with shell `sort`
+  under the host's active locale. On that host, `_` collated differently, so
+  `Backend_Adapter_Factory.php` and `Backend_Adapter.php` appeared in a
+  different order even though the changed-path set was exactly correct. Any
+  applicator, verifier, manifest builder, checksum generator, or release tool
+  that depends on textual/path ordering must establish the same ordering rule
+  on every producer and consumer. For shell tooling, set `LC_ALL=C` (and
+  normally `LANG=C`) before `sort`, `comm`, or other collation-sensitive
+  operations unless a different locale is deliberately part of the contract.
+  Do not rely on the operator host's inherited locale.
+
+- **Do not make incidental ordering an authority boundary.** If the invariant is
+  only membership ("these paths and no others changed"), compare sets or
+  explicit missing/unexpected collections rather than positional arrays.
+  Require exact ordering only when order itself is semantically significant or
+  serialized into a canonical artifact. When exact order is required across
+  languages/tools, add a focused regression proving they produce identical
+  ordering for punctuation-sensitive names such as `A_B` versus `A_B_C` or
+  `Backend_Adapter.php` versus `Backend_Adapter_Factory.php`.
+
+- **Locale normalization belongs at the start of the verifier.** Apply the
+  deterministic locale before any order-sensitive command, not only at the one
+  comparison that previously failed. A repair must include a regression that
+  reproduces the historical path-order case and proves the normalized command
+  agrees with the expected ordering.
+
 ## Stable 1.0 and shared engineering baseline
 
-Current stable release: `1.0.0`.
+Current public stable release: `1.0.0`. The permanent `release/1.x` maintenance
+branch is rooted at exact tag `v1.0.0` so emergency 1.0.x work remains possible
+while 2.0 advances independently. Current controlled candidate: `2.0.0-rc13.3`; it
+must remain off WordPress.org SVN until final 2.0.0 promotion.
 
 Cross-project release, validator, partial-mutation, shared-host, and ZFS lessons
 are centralized in `wp-plugin-template`. AWVP keeps project-specific behavior,
 release evidence, and test contracts here. Future work, especially the 2.0
 line, applies the shared template guidance together with `AGENTS-TESTING.md`,
 `wordpress-development.md`, and the 2.0 architecture.
+
+- R46.3c publication editing must keep the block attribute surface stable (`videoId`
+  only). Provider vocabulary is read from the non-authoritative R46.3a cache and
+  revalidated before plan persistence; explicit review is per-video and must never
+  be inferred from site defaults. The editor/REST path must not perform PeerTube
+  HTTP, enqueue tasks, publish posts, or alter serving authority.
+
+- R46.4 editorial publication validation is local-only. Protected WordPress status
+  attempts (`publish`, `future`, `private`) may be refused for incomplete/coherence-
+  broken AWVP editorial state, but PeerTube catalog freshness, HTTP availability,
+  credentials, upload/task/transcoding progress, remote readiness, and serving
+  state must never be inputs. Reused blocks do not transfer publication authority
+  away from the immutable origin post. Validation filters must not enqueue remote
+  work, register reveal transitions, or publish-then-revert content.
+
+## R46.6 serving-cutover boundary
+
+Treat `_argent_video_serving_authority` as revocable evidence, not a destination selector. Public/unlisted remote rendering requires current lifecycle/plan/execution/remote-asset agreement; any uncertainty stays local. Do not add render-time PeerTube HTTP or cleanup authority while working in R46.6.
+
+
+## RC11 public-serving health and failover boundary
+
+Publication authority and visitor-facing health are separate durable facts. The final serving-health decision is based on the unauthenticated public/embed URL that AWVP would give a visitor; provider API publish state is diagnostic only and cannot make a failed public URL eligible. Never add provider HTTP to frontend rendering. Local is priority 0; remote priorities choose among already-verified healthy publications and do not imply replication or deletion authority. Expected processing is not a broken-publication failure. Preserve historical authority/assets/tasks/events when health degrades or Republish creates a replacement generation.
+
+Periodic broken-publication monitoring begins only after durable evidence that the exact remote asset has already passed public-serving qualification (`last_healthy_at`) or has exact historical serving authority from an older installation. Pre-cutover private/processing/failure observations belong to the publication/finalizer state machine and must not create periodic outage incidents or publication-health email alerts.
+
+An `upload_indeterminate` request is never ordinary Republish authority. Resumable chunk uncertainty must be reconciled from the session/offset or exact remote identity. Only an unreconcilable initialization boundary with no session, confirmed bytes, or remote identity may be operator-retired, and only after an administrator explicitly confirms they checked the PeerTube server and found no matching remote video. Retirement preserves the old journal/event evidence, performs no remote request, releases only that retired intent fence, and permits a later explicit Republish to create a fresh operation.
+
+Readiness estimation is advisory telemetry, not publication authority or audit evidence. Learn processing duration from the durable upload-accepted timestamp through the durable remote-ready verification timestamp; never include later finalizer, public-cutover, operator, or recovery delay. Estimator samples may be reset by an administrator per backend or globally, but a reset must not delete or rewrite task history, event history, upload journals, remote assets, publication-health records, or serving authority. Overview size bands must use the same bucket boundaries as the estimator implementation.
+
+The normal PeerTube send boundary must not freeze a manifest or open an upload against an old provider catalog. When the current backend catalog is more than five minutes old, refresh it after credential repair and before upload staging/begin; if that refresh cannot establish current generation-bound provider choices, fail/wait closed before file transfer. Do not repeat this freshness refresh for every upload chunk or finalizer/processing poll.
+
+## RC13.2 explicit recovery boundary
+
+**Check now** may run the existing visitor-facing remote health probe from an authenticated administrator action, but it must not upload, republish, mutate provider publication/privacy state, or add frontend/render-time provider HTTP. **Restore remote serving now** is not a blind override: it is valid only after a recent successful exact-asset Check now whose health row still matches and is waiting solely on recovery hysteresis. Record operator identity/time through bounded event/meta evidence.
+
+**Rebuild local delivery** is an explicit retained-source recovery operation, not a destination change. The administrator request must durably freeze the exact source identity/signature and HLS-capable profile before the local job can be processed. FFmpeg remains detached. The worker may bypass ordinary remote-destination suppression only for the exact prepared/queued rebuild request after revalidating source and retention fences. Preserve all remote publication, asset, destination, serving, task, and event history.
+
+## R46.8 migration execution boundary
+
+`PeerTube_Migration_Executor` is a local promotion coordinator, not a provider executor. A fresh Start migration action must require a strict `ready` R46.7 plan and revalidate the hidden video/attachment/anchor identity, canonical-local destination, active PeerTube backend/origin, a non-stale current-secret-generation publication catalog, provider vocabulary, support preset resolution, and immutable thumbnail identity by successfully building the existing `PeerTube_Publication_Manifest`. It writes `_argent_video_peertube_migration_execution` before live promotion, then converges only forward: exact publication plan first, exact PeerTube destination second, journal `promoted`, and finally `PeerTube_Publication_Synchronizer::sync_video()`.
+
+Do not add PeerTube HTTP, upload session creation, task enqueueing, remote-asset mutation, serving cutover, cleanup, or deletion to the migration executor. The synchronizer remains the sole handoff to R46.5. A present migration-execution journal is the one-way commitment boundary: planner review is frozen and ordinary destination/publication editor operations may not change backend/channel. Malformed/future journal state must be preserved and fail closed; prepared/promoted retries must be idempotent and crash-recoverable.
+
+## R46.9 retention/cleanup boundary
+
+Local retention is destructive and must remain fail-closed. KEEP is the default.
+Never infer deletion authority from destination, remote readiness, serving
+cutover, cleanup-state enum, or migration completion alone. A destructive
+operation requires the explicit versioned per-video retention policy, a finite
+non-zero cleanup delay (zero means Never), a durable cleanup execution journal,
+and positive proof of the delivery representation that will remain afterward.
+Full local cleanup requires current R46.6 remote-serving evidence. Removing only
+the WordPress original while keeping local delivery instead requires positively
+verified AWVP-managed HLS evidence; that mode must not require provider HTTP.
+
+Source-deleting cleanup must not run while `wordpress_source` is authoritative.
+Physical source deletion must preserve the WordPress attachment object, use a
+confined uploads path, reject symlinks/escapes, compare exact file identity
+immediately before `wp_delete_file()`, and verify absence afterward. When local
+HLS is the retained delivery, its master, rendition playlists, and referenced
+media/init files must remain confined and must be re-proved immediately before
+source deletion. The normal local FFmpeg queue must be fenced while cleanup is
+running, with active jobs checked on both sides of that fence. The cleanup
+journal's attachment must still be the video's current attachment and must be
+exclusively owned by that one AWVP Video; duplicate or ambiguous attachment
+references fail closed because managed output storage is attachment-scoped.
+Bounded attachment-reference scans must fail closed when the bound is exceeded,
+and trash must not bypass the fence. Source-file identity includes relative path
+plus size/device/inode/mtime/ctime and is revalidated immediately before physical
+deletion. Any mismatch means KEEP. Do not add provider HTTP, remote deletion, a
+new scheduler, or retention work to the qualified `--once` task set.
+
+
+## R45.6 / RC PeerTube capability boundary
+
+PeerTube capability advertisement must match implemented, qualified authority and
+must not be treated as an execution entry point. For RC1 the only true PeerTube
+capabilities are AWVP-staged ingest, server push, video processing, embed delivery,
+and verified privacy mutation. Direct-browser ingest, WordPress-attachment direct
+ingest, account-video listing/selection, provider-native scheduling, backend
+source-retention guarantees, and remote delete remain false. Keep the exact-map
+regression synchronized with any future capability change.

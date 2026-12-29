@@ -125,6 +125,8 @@ verify the retrieved Plugin Check version and SHA-256.
 No test may contact PeerTube, production WordPress, or another production
 service.
 
+For RC12 schema-3 qualification, exact-package clean/upgrade cases must also prove the publication-health table contract and load the packaged health/failover/processing/notification/maintenance/republish/default-retention runtime surface without provider HTTP. Visitor-facing URL behavior itself remains a controlled live/provider test; the isolated release matrix must not fake production reachability by contacting PeerTube.
+
 ### Database readiness and consumer-path proof
 
 Database readiness requires two distinct gates:
@@ -155,10 +157,10 @@ matrix:
 
 1. WordPress 6.4.2 / PHP 8.1 / MariaDB 10.6.27 — upgrade;
 2. WordPress 6.4.2 / PHP 8.1 / MariaDB 10.6.27 — clean;
-3. WordPress 7.0.2 / PHP 8.3 / MariaDB 10.11.18 — upgrade;
-4. WordPress 7.0.2 / PHP 8.3 / MariaDB 10.11.18 — clean;
-5. WordPress 7.0.2 / PHP 8.3 / MySQL 8.0 — upgrade;
-6. WordPress 7.0.2 / PHP 8.3 / MySQL 8.0 — clean.
+3. WordPress 7.1 / PHP 8.3 / MariaDB 10.11.18 — upgrade;
+4. WordPress 7.1 / PHP 8.3 / MariaDB 10.11.18 — clean;
+5. WordPress 7.1 / PHP 8.3 / MySQL 8.0 — upgrade;
+6. WordPress 7.1 / PHP 8.3 / MySQL 8.0 — clean.
 
 The matrix itself belongs in the payload. A future release may add or update
 fixtures after review, but must not silently remove the declared minimum-version
@@ -166,6 +168,31 @@ fixture or all coverage for either MariaDB or MySQL.
 
 Pin Docker images by digest when a reviewed successful fixture is available.
 Record resolved image IDs/digests in every run report.
+
+### Repeated heavyweight CI toolchains
+
+When routine CI repeatedly compiles the same substantial dependency or
+toolchain, and that compilation is not itself the behavior under test, move the
+reviewed build into a project-owned CI image rather than spending every runner
+cycle rebuilding identical inputs. The image build remains a separate validated
+supply-chain operation.
+
+For AWVP, `build/ci/ffmpeg/` owns the routine CI image. Its FFmpeg layer must be
+built through `build/install-ci-ffmpeg.sh`, retain official release-signature and
+key-fingerprint verification, and preserve the decoder/encoder capabilities
+required by security and integration tests. Publish versioned image tags once,
+never overwrite them, and pin the ordinary CI workflows to the reviewed registry
+digest after the first successful image qualification.
+
+Recompile in ordinary CI only when there is an explicit reason, such as testing
+the compiler/toolchain, source-build reproducibility, upstream provenance, or a
+new image/FFmpeg definition. A mutable cache is not a substitute for a reviewed
+immutable image.
+
+Historical release payloads retain the exact WordPress versions and image
+digests that formed their release evidence. Update the active/future payload;
+do not rewrite an already-closed payload merely because the current-version
+matrix advances.
 
 ## 6. Exact-package installation
 
@@ -200,7 +227,16 @@ CLEAN_PHASES=(
     assert-diagnostics.php
     assert-repeat-repair.php
 )
+UNINSTALL_PHASES=(
+    assert-uninstall.php
+)
 ```
+
+`UNINSTALL_PHASES` is optional. When declared, the runner executes those phases
+only after a clean/upgrade case has completed its ordinary final-state and
+`WP_DEBUG` checks. Destructive-uninstall validation therefore cannot replace or
+hide the normal release assertions, and older payloads remain unchanged when
+the array is absent.
 
 Each phase must:
 
@@ -357,8 +393,10 @@ Durable regression lesson from the 0.3.2 release-validation r3 harness:
   completion as equivalent to a clean Plugin Check result;
 - prevention rule: use the payload-declared strict output format for every
   canonical static/runtime Plugin Check invocation;
-- regression guard: a known Plugin Check finding must terminate the case
-  before matrix execution continues.
+- regression guard: a known Plugin Check finding must fail the release gate, but
+  after candidate identity/setup succeeds the runner should continue independent
+  Plugin Check modes and disposable matrix cases so one canonical run captures all
+  observable failure states.
 
 Do not enable AI-based Plugin Check analysis for the canonical release gate.
 
@@ -395,7 +433,7 @@ Preserve complete debug output in the run report when a failure is found.
 
 Default VM reports live under:
 
-`~/awvp-vm-test-reports/`
+`<AWVP project parent>/release-evidence/awvp/<payload-id>/`
 
 Each run records:
 
@@ -415,10 +453,14 @@ Each run records:
 
 On failure:
 
-- identify the exact failing case and phase;
+- identify every failing case and assertion phase reached by the run;
 - retain the report;
-- clean disposable Docker resources;
-- stop the canonical run;
+- clean disposable Docker resources after each case;
+- keep running later independent Plugin Check modes and disposable matrix cases when
+  the candidate package/setup remains viable;
+- abort only the affected case on case-local prerequisite/setup failures, and abort
+  the whole run on global preflight/identity/harness failures;
+- exit nonzero after the aggregate summary if any case or assertion failed;
 - classify harness/validator defects separately from product defects.
 
 ## 15. Release sequence
@@ -434,9 +476,10 @@ For a WordPress.org candidate, the preferred sequence is:
 7. clean-install matrix;
 8. prior-release upgrade matrix;
 9. focused real WordPress/database payload tests;
-10. package/manual review;
-11. tag/release only after all required gates pass;
-12. promote already-validated bytes without rebuilding.
+10. declared default/destructive uninstall phases where the release owns uninstall behavior;
+11. package/manual review;
+12. tag/release only after all required gates pass;
+13. promote already-validated bytes without rebuilding.
 
 If a runtime/distributed source file changes after step 2, rebuild and restart
 artifact validation.
@@ -481,3 +524,59 @@ For the next harness iteration:
 
 An environment/verifier failure after candidate identity gates have passed does
 not by itself require rebuilding the candidate. Classify the failure first.
+## RC13.8 source-retirement regression
+
+Source-retirement changes must prove both WordPress lifecycle use and remote-only continuity. Dependency-free tests must cover direct-reference fail-closed behavior, durable source tombstones, `wp_delete_attachment()` retirement for delete-all, retained attachment behavior for source-prune/keep-HLS, completed-RC13.7 reconciliation, remote-only frontend/editor rendering, uninstall metadata ownership, and exact package payload assertions. The delete-all path must not use raw SQL to remove Media Library records or an ad-hoc unlink for the WordPress source.
+
+### RC13.8 qualification harness amendment 1
+
+Failure signature: all six clean/upgrade matrix cases failed only in
+`assert-livefix.php` with `RC13.8 WordPress attachment lifecycle / remote-only
+rendering contract is not packaged`, while exact candidate byte identity and all
+preceding functional phases passed.
+
+Root cause: the payload used a brittle source-token assertion that required the
+string `Video_Serving_Authority` inside `Video_Block.php`. RC13.8 correctly
+implements remote-only rendering through the `Video_Serving_Resolver` interface,
+so the verifier asserted an implementation token that the working runtime does
+not and should not need to contain.
+
+Prevention rule: release payloads should test stable runtime contracts and
+observable behavior rather than incidental class-name text in source files.
+Source inspection remains appropriate only for negative/authority boundaries
+that cannot safely be exercised in a disposable WordPress fixture.
+
+Regression guard: the RC13.8 payload now creates a disposable AWVP Video with no
+attachment, supplies a `Video_Serving_Resolver`, and requires the dynamic AWVP
+block to render the remote PeerTube iframe without falling back to a local
+`<video>` element. The candidate ZIP remains byte-identical; this amendment is
+qualification-harness-only.
+
+## RC13.9 completed-retirement reconciliation regression
+
+The RC13.7/RC13.8 migration path must not reuse the active-cleanup full authority hash after source deletion has already completed. Routine health verification legitimately advances serving-authority `verified_at`. Completed attachment retirement may ignore that mutable timestamp only when backend ID, serving generation, plan SHA-256, manifest SHA-256, remote asset ID, and remote UUID still match the completed cleanup journal and current remote serving remains verified. Active source deletion must continue using the exact full proof hash. Tests must include both timestamp-only refresh (retirement succeeds) and durable identity drift (retirement fails closed).
+
+## RC13.11 external-authoring scope-reduction regression
+
+RC13.11 must prove the generic external-video application boundary is absent while preserving the managed PeerTube remote-only renderer. Tests should require no `/editor/external-videos` route, no shipped YouTube/Vimeo/public-PeerTube external-ingestion runtime classes, and no external URL authoring UI. The reusable AWVP Video picker must continue to include usable local and managed remote-only records. The carried-forward RC13.9 livefix qualification must continue proving source-retired managed PeerTube rendering, safe iframe attributes, and no autoplay.
+
+## RC13.10 provider-neutral embed recognition regression
+
+Provider-neutral embedding must begin from canonical identity rather than arbitrary iframe HTML. Dependency-free tests must cover supported equivalent URL forms for PeerTube, YouTube, and Vimeo; stable provider/origin/video identity; derived canonical/embed URLs; malformed/credential-bearing/private-token refusal; and an explicit no-autoplay invariant. YouTube canonical embedding should use the privacy-enhanced `youtube-nocookie.com` origin. Public PeerTube recognition at this stage is syntax-only: it may recognize safe public PeerTube-shaped URLs, but later durable creation must positively verify the provider/video and reconcile numeric ID, UUID, and short-UUID aliases through a bounded public application boundary before claiming deduplication across different PeerTube identifiers. External embed identity alone is never retention/archive proof.
+
+## RC13.10 provider-neutral embedding qualification
+
+The exact-package clean-install and public-1.0.0-upgrade matrix must exercise the
+installed provider-neutral application/rendering boundary, not only source-level
+recognizers. At minimum it must prove equivalent YouTube URLs deduplicate to one
+AWVP Video, privacy-enhanced YouTube rendering, Vimeo rendering, deterministic
+public PeerTube verification with alias-to-authoritative-UUID convergence,
+existing-video visibility, absence of publishing destination authority for
+external records, no autoplay permission, and rejection of local-retention
+cleanup authority for `source_state=external`.
+
+The disposable release harness remains network-isolated with
+`WP_HTTP_BLOCK_EXTERNAL=true`; its PeerTube provider assertion must use a
+reviewed deterministic in-process public-API response rather than contacting a
+live instance. Live arbitrary-instance PeerTube acceptance remains a separate
+production/live gate.

@@ -26,20 +26,7 @@ if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
     exit 2
 fi
 
-PLUGIN_VERSION="$(
-    sed -n 's/^ \* Version: //p' "${ROOT_DIR}/${MAIN_FILE}" |
-        head -n 1
-)"
-STABLE_TAG="$(
-    sed -n 's/^Stable tag: //p' "${ROOT_DIR}/readme.txt" |
-        head -n 1
-)"
-
-if [[ "${PLUGIN_VERSION}" != "${VERSION}" ||
-      "${STABLE_TAG}" != "${VERSION}" ]]; then
-    echo "Plugin/readme version does not match ${VERSION}." >&2
-    exit 1
-fi
+bash "${ROOT_DIR}/build/validate-version.sh" "${VERSION}"
 
 if [[ "${ARGENT_VIDEO_SKIP_HLS_FETCH:-0}" != '1' ]]; then
     if ! bash "${ROOT_DIR}/build/fetch-hls-js.sh"; then
@@ -66,6 +53,7 @@ install -m 0644 "${ROOT_DIR}/uninstall.php" "${STAGE_DIR}/uninstall.php"
 
 rsync -a "${ROOT_DIR}/includes/" "${STAGE_DIR}/includes/"
 rsync -a "${ROOT_DIR}/assets/" "${STAGE_DIR}/assets/"
+rsync -a "${ROOT_DIR}/blocks/" "${STAGE_DIR}/blocks/"
 
 # hls.VERSION and hls.SHA256 are build-time integrity evidence only. The
 # WordPress.org runtime package ships the verified hls.js runtime and license,
@@ -120,16 +108,82 @@ if [[ "${TOP_LEVEL_COUNT}" -ne 1 ||
     exit 1
 fi
 
+ZIP_MANIFEST="$(mktemp)"
+unzip -Z1 "${DIST_DIR}/${ZIP_NAME}" > "${ZIP_MANIFEST}"
+
 for required in \
     hls.min.js \
     hls.LICENSE
 do
-    if ! unzip -Z1 "${DIST_DIR}/${ZIP_NAME}" |
-        grep -qx "${SLUG}/assets/vendor/${required}"; then
+    if ! grep -qx "${SLUG}/assets/vendor/${required}" "${ZIP_MANIFEST}"; then
         if [[ "${ARGENT_VIDEO_ALLOW_MISSING_HLS_JS:-0}" != '1' ]]; then
             echo "Release ZIP is missing assets/vendor/${required}." >&2
+            rm -f "${ZIP_MANIFEST}"
             exit 1
         fi
+    fi
+done
+
+for required_block_file in \
+    block.json \
+    index.js \
+    index.asset.php \
+    style.css
+do
+    if ! grep -qx "${SLUG}/blocks/video/${required_block_file}" "${ZIP_MANIFEST}"; then
+        echo "Release ZIP is missing blocks/video/${required_block_file}." >&2
+        rm -f "${ZIP_MANIFEST}"
+        exit 1
+    fi
+done
+
+for required_admin_asset in \
+    local-retention-admin.js
+do
+    if ! grep -qx "${SLUG}/assets/js/${required_admin_asset}" "${ZIP_MANIFEST}"; then
+        echo "Release ZIP is missing assets/js/${required_admin_asset}." >&2
+        rm -f "${ZIP_MANIFEST}"
+        exit 1
+    fi
+done
+
+for required_runtime_file in \
+    Backend_Health_Incident_Store.php \
+    Backend_Maintenance_Status_Store.php \
+    Backend_Processing_Estimator.php \
+    Backend_Serving_Priority_Store.php \
+    Local_Delivery_Evidence.php \
+    Local_Retention_Default_Policy_Store.php \
+    Overview_Disposition_Store.php \
+    Operator_Time.php \
+    Publication_History_Admin.php \
+    Video_Reference_Index.php \
+    Video_Routing_Admin.php \
+    PeerTube_Daily_Maintenance_Service.php \
+    PeerTube_Publication_Health_Probe.php \
+    PeerTube_Publication_Finalizer_Recovery.php \
+    Remote_Health_Notification_Policy_Store.php \
+    Remote_Health_Notification_Service.php \
+    Remote_Health_Notification_State_Store.php \
+    Remote_Publication_Health_Repository.php \
+    Remote_Publication_Health_Service.php \
+    Remote_Health_Operator_Check.php \
+    Remote_Health_Operator_Service.php \
+    Verified_Remote_Asset_Refresher.php \
+    PeerTube_Verified_Remote_Asset_Refresher.php \
+    Local_Delivery_Rebuild_Request.php \
+    Local_Delivery_Rebuild_Service.php \
+    Remote_Republish_Request.php \
+    Remote_Republish_Service.php \
+    Serving_Health_Adapter.php \
+    Serving_Health_Adapter_Factory.php \
+    Serving_Viability.php \
+    Source_Retirement_Record.php
+do
+    if ! grep -qx "${SLUG}/includes/${required_runtime_file}" "${ZIP_MANIFEST}"; then
+        echo "Release ZIP is missing includes/${required_runtime_file}." >&2
+        rm -f "${ZIP_MANIFEST}"
+        exit 1
     fi
 done
 
@@ -137,12 +191,14 @@ for forbidden_vendor_metadata in \
     hls.VERSION \
     hls.SHA256
 do
-    if unzip -Z1 "${DIST_DIR}/${ZIP_NAME}" |
-        grep -qx "${SLUG}/assets/vendor/${forbidden_vendor_metadata}"; then
+    if grep -qx "${SLUG}/assets/vendor/${forbidden_vendor_metadata}" "${ZIP_MANIFEST}"; then
         echo "Release ZIP contains build-only assets/vendor/${forbidden_vendor_metadata}." >&2
+        rm -f "${ZIP_MANIFEST}"
         exit 1
     fi
 done
+
+rm -f "${ZIP_MANIFEST}"
 
 (
     cd "${DIST_DIR}"
