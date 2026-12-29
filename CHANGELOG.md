@@ -1,6 +1,12 @@
 <!-- File: CHANGELOG.md -->
 # Changelog
 
+## 1.0.1 - 2026-12-29
+
+- Tested with WordPress 7.2 and updated compatibility metadata.
+- Fix the [video] shortcode so it uses generated derivatives when the video is specified with mp4, webm, or another format-specific attribute.
+- Require permission to edit a video attachment before queuing or cancelling its processing from the Media Library.
+
 ## 1.0.0 - 2026-08-22
 
 - Promoted the WordPress.org-approved 0.3.3 codebase to the first stable 1.0.0 release.
