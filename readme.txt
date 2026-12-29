@@ -2,7 +2,7 @@
 Contributors: thystra
 Tags: video, ffmpeg, hls, adaptive streaming, media
 Requires at least: 6.4
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.1
 Stable tag: 1.0.0
 License: GPLv2 or later
@@ -146,6 +146,10 @@ the detached worker. PeerTube is self-hostable software; the administrator must
 review the terms and privacy information published by the operator of the chosen
 instance.
 
+= Is PHP 8.4 supported? =
+
+PHP 8.4 meets the plugin's minimum requirement and was tested with this release, but it is no longer tested in CI. PHP 8.5 or newer is recommended.
+
 == Privacy ==
 
 The plugin creates derivative media files and stores queue state, processing
@@ -275,6 +279,9 @@ Second controlled 2.0 release candidate. Resolves WordPress Plugin Check finding
 
 = 2.0.0-rc1 =
 Release candidate for controlled 2.0 validation. Keep WordPress.org production users on 1.0.0 until the final 2.0.0 release is published.
+
+= 1.0.1 =
+WordPress 7.2 compatibility update. Manual processing and cancellation now require permission to edit the selected video.
 
 = 1.0.0 =
 First stable WordPress.org release; no functional or runtime behavior changes from 0.3.3.
@@ -456,6 +463,12 @@ the project for WordPress.org review while retaining existing data identifiers.
 * Begin the controlled 2.0 release-candidate line while WordPress.org Stable tag remains 1.0.0.
 * Add opt-in PeerTube connection, reviewed per-video publication, detached resumable upload/reconciliation, verified serving cutover, migration planning/promotion, and fail-closed post-cutover local retention.
 * Retain the local 1.x processing backend and existing WordPress data identifiers for upgrade compatibility.
+
+= 1.0.1 =
+* Tested with WordPress 7.2 and updated compatibility metadata.
+* Fix the [video] shortcode so it uses generated derivatives when the video is specified with mp4, webm, or another format-specific attribute.
+* Require permission to edit a video attachment before queuing or cancelling its processing from the Media Library.
+* Tested with PHP 8.4; PHP 8.4 is no longer tested in CI.
 
 = 1.0.0 =
 * Promoted the WordPress.org-approved 0.3.3 codebase to the first stable 1.0.0 release.

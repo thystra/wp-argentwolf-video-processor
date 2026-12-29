@@ -88,11 +88,13 @@ final class Admin
         if ('' !== $error) {
             echo '<br><span class="description" title="' . esc_attr($error) . '">' . esc_html(wp_trim_words($error, 10)) . '</span>';
         }
-        $url = wp_nonce_url(admin_url('admin-post.php?action=argent_video_queue_attachment&attachment_id=' . $attachment_id), 'argent_video_queue_' . $attachment_id);
-        echo '<br><a href="' . esc_url($url) . '">' . esc_html__('Queue or reprocess', 'argentwolf-video-processor') . '</a>';
-        if (in_array($status, array('queued', 'failed'), true)) {
-            $cancel = wp_nonce_url(admin_url('admin-post.php?action=argent_video_cancel_attachment&attachment_id=' . $attachment_id), 'argent_video_cancel_' . $attachment_id);
-            echo ' | <a href="' . esc_url($cancel) . '">' . esc_html__('Cancel', 'argentwolf-video-processor') . '</a>';
+        if (current_user_can('upload_files') && current_user_can('edit_post', $attachment_id)) {
+            $url = wp_nonce_url(admin_url('admin-post.php?action=argent_video_queue_attachment&attachment_id=' . $attachment_id), 'argent_video_queue_' . $attachment_id);
+            echo '<br><a href="' . esc_url($url) . '">' . esc_html__('Queue or reprocess', 'argentwolf-video-processor') . '</a>';
+            if (in_array($status, array('queued', 'failed'), true)) {
+                $cancel = wp_nonce_url(admin_url('admin-post.php?action=argent_video_cancel_attachment&attachment_id=' . $attachment_id), 'argent_video_cancel_' . $attachment_id);
+                echo ' | <a href="' . esc_url($cancel) . '">' . esc_html__('Cancel', 'argentwolf-video-processor') . '</a>';
+            }
         }
     }
 
@@ -103,6 +105,9 @@ final class Admin
         }
         $attachment_id = isset($_GET['attachment_id']) ? absint($_GET['attachment_id']) : 0;
         check_admin_referer('argent_video_queue_' . $attachment_id);
+        if ('attachment' !== get_post_type($attachment_id) || ! current_user_can('edit_post', $attachment_id)) {
+            wp_die(esc_html__('You are not allowed to process this media item.', 'argentwolf-video-processor'), '', array('response' => 403));
+        }
         try {
             $this->queue->enqueue($attachment_id, true);
             $this->launcher->dispatch();
@@ -146,6 +151,9 @@ final class Admin
         }
         $attachment_id = isset($_GET['attachment_id']) ? absint($_GET['attachment_id']) : 0;
         check_admin_referer('argent_video_cancel_' . $attachment_id);
+        if ('attachment' !== get_post_type($attachment_id) || ! current_user_can('edit_post', $attachment_id)) {
+            wp_die(esc_html__('You are not allowed to process this media item.', 'argentwolf-video-processor'), '', array('response' => 403));
+        }
         $this->jobs->cancel($attachment_id);
         update_post_meta($attachment_id, '_argent_video_status', 'cancelled');
         $this->redirect('cancelled');
