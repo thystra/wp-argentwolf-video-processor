@@ -60,7 +60,7 @@ jobs:
       - name: Build verified security-patched FFmpeg
         run: bash build/install-ci-ffmpeg.sh "${ARGENT_VIDEO_CI_FFMPEG_VERSION}"
 
-      # PHP 8.4 was tested and passed up to this release, but was dropped from CI on 2026-12-29 and is no longer supported.
+      # PHP 8.4 (the runner's system PHP) was tested and passed up to this release; CI switched to PHP 8.5 on 2026-12-29 and PHP 8.4 is no longer tested in CI.
       - name: Set up PHP
         uses: https://github.com/shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:

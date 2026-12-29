@@ -105,7 +105,7 @@ is bundled with the release and served locally.
 
 = Is PHP 8.4 supported? =
 
-Tested with PHP 8.4; PHP 8.4 is no longer supported or tested.
+PHP 8.4 meets the plugin's minimum requirement and was tested with this release, but it is no longer tested in CI. PHP 8.5 or newer is recommended.
 
 == Privacy ==
 
@@ -171,7 +171,7 @@ the project for WordPress.org review while retaining existing data identifiers.
 * Tested with WordPress 7.2 and updated compatibility metadata.
 * Fix the [video] shortcode so it uses generated derivatives when the video is specified with mp4, webm, or another format-specific attribute.
 * Require permission to edit a video attachment before queuing or cancelling its processing from the Media Library.
-* Tested with PHP 8.4; PHP 8.4 is no longer supported or tested.
+* Tested with PHP 8.4; PHP 8.4 is no longer tested in CI.
 
 = 1.0.0 =
 * Promoted the WordPress.org-approved 0.3.3 codebase to the first stable 1.0.0 release.
