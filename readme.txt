@@ -4,7 +4,7 @@ Tags: video, ffmpeg, hls, adaptive streaming, media
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.0.0
+Stable tag: 2.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -15,14 +15,14 @@ Processes local video for streaming and publishes selected videos to PeerTube.
 ArgentWolf Video Processor keeps WordPress video sources by default and creates
 smaller derivatives suitable for browser playback on connections ranging from
 slow DSL to broadband. Version 2.0 can also publish selected videos to a
-configured PeerTube server and embed supported public videos from PeerTube,
-YouTube, and Vimeo through the same AWVP Video block.
+configured PeerTube server and play it back through the AWVP Video block.
 
 The block uses one durable AWVP Video identity whether the source is local,
-managed on PeerTube, remote-only after safe local retirement, or an external
-public embed. Authors can choose an existing AWVP Video, use WordPress Media
-Library video, or paste a supported public provider URL. External embedding
-requires no publishing credentials, and AWVP never enables autoplay.
+managed on PeerTube, or remote-only after safe local retirement. Authors can
+choose an existing AWVP Video, pick a video from the WordPress Media Library, or
+upload a new video directly in the block. To embed public videos from YouTube,
+Vimeo, or other sites, use the native WordPress embed blocks. AWVP never enables
+autoplay.
 
 The default configuration creates:
 
@@ -163,8 +163,7 @@ deleted only after the documented archive-authority, finite-delay, retained-deli
 (remote or local HLS), identity, ownership, and quiescence checks pass.
 
 The plugin contains no telemetry. The public WordPress.org 1.0 release sends no
-media or usage information to a remote processing service. The 2.0 release
-candidate reads public configuration only from the exact operator-configured
+media or usage information to a remote processing service. The 2.0 release reads public configuration only from the exact operator-configured
 PeerTube origin. Its explicitly administrator-authorized bootstrap sends the
 entered PeerTube username/password and optional OTP only to that origin. The
 password, OTP, and transient local OAuth client response are not stored or
@@ -177,6 +176,30 @@ requesting server network address and plugin/version User-Agent.
 
 Worker diagnostic history is stored locally in the WordPress database with bounded retention. Detached-process capture files are temporary and removed after their useful output has been persisted.
 
+== External services ==
+
+By default, ArgentWolf Video Processor processes video locally and contacts no
+external service.
+
+If an administrator connects a PeerTube server, the plugin contacts that
+administrator-configured PeerTube origin (PeerTube is self-hostable software:
+https://joinpeertube.org/). It reads the server's public configuration to detect
+the instance. When an administrator authorizes the connection, it sends the
+entered PeerTube username, password, and optional six-digit OTP to that origin to
+obtain access and refresh tokens. When a video is explicitly published to
+PeerTube, the detached worker sends the source or AWVP-managed media and the
+reviewed publication metadata (such as title, description, tags, category,
+language, and visibility) to that server, and later reads publication status
+back. The PeerTube server can observe the WordPress server's network address and
+the plugin User-Agent.
+
+When a video is served from PeerTube, visitors' browsers load the PeerTube embed
+player in an iframe from that PeerTube server. The visitor's browser then sends
+ordinary request data, such as its IP address and User-Agent, to that server.
+
+The terms and privacy practices are those of the operator of the chosen PeerTube
+server; administrators should review them before connecting.
+
 == External software ==
 
 The plugin requires operator-installed FFmpeg, FFprobe, and WP-CLI binaries.
@@ -186,8 +209,7 @@ paths.
 
 The release bundles a pinned hls.js browser runtime under its Apache-2.0 license.
 
-PeerTube is optional, self-hostable video-platform software. The 2.0 release
-candidate targets an exact service origin selected by the administrator:
+PeerTube is optional, self-hostable video-platform software. The 2.0 release targets an exact service origin selected by the administrator:
 https://joinpeertube.org/. Service terms, privacy practices, and data location
 are controlled by the operator of that selected server.
 
@@ -197,16 +219,17 @@ The existing settings keys, queue table, attachment metadata, hook names, cron
 identifiers, Settings page slug, and `wp argent-video` command are retained for
 upgrade compatibility.
 
-This Forgejo release-candidate package identifies itself as `2.0.0-rc13.12` in the
-plugin header while `Stable tag: 1.0.0` deliberately continues to identify the
-public WordPress.org release. RC packages are not published to WordPress.org SVN.
-The Stable tag moves to `2.0.0` only when the final release is promoted.
+Version 2.0.0 is the final 2.0 release. The plugin header, `ARGENT_VIDEO_VERSION`,
+and `Stable tag: 2.0.0` all identify the same public WordPress.org release.
 
 The public plugin directory and main-file basename change in version 0.3.0.
 Administrators upgrading from version 0.2.3 should use the normal WordPress
 plugin-update workflow and confirm the plugin remains active.
 
 == Upgrade Notice ==
+
+= 2.0.0 =
+Major update with optional PeerTube publishing. Back up your site and database before upgrading; downgrading to 1.x is untested. PeerTube stays off unless an administrator configures it. Includes the 1.0.1 shortcode and permission fixes.
 
 = 2.0.0-rc13.12 =
 Moves Support development to Overview and adds direct drag-and-drop video upload to the AWVP Video block while retaining Media Library selection. No publishing or serving semantics change.
@@ -305,6 +328,16 @@ Renames the public plugin and package to ArgentWolf Video Processor and prepares
 the project for WordPress.org review while retaining existing data identifiers.
 
 == Changelog ==
+
+= 2.0.0 =
+* Final 2.0.0 release, promoted from 2.0.0-rc13.12 after WordPress 7.2 validation.
+* Adds opt-in PeerTube publishing: administrator-configured PeerTube servers, reviewed per-video publication, detached resumable uploads, verified serving cutover, remote health checks and failover, and republishing.
+* Adds the AWVP Video block with Media Library selection, direct upload, and drag and drop.
+* Adds Videos & Routing, migration of existing 1.x videos, publication history, and diagnostics in one tabbed settings page.
+* Adds site-wide local retention policies. WordPress remains the archive of record by default, and originals are kept unless an administrator explicitly changes that policy.
+* Includes the 1.0.1 fixes: the [video] shortcode uses generated derivatives when the video is specified with mp4, webm, or another format-specific attribute, and queuing or cancelling processing from the Media Library requires permission to edit that video attachment.
+* Tested with WordPress 7.2.
+* Tested with PHP 8.4; PHP 8.4 is no longer tested in CI.
 
 = 2.0.0-rc13.12 =
 * Moves Support development from Local Processing to Overview.

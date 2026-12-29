@@ -34,7 +34,14 @@ final class Legacy_Video_Serving_Bridge
     {
         $attachment_id = Video_Meta::sanitize_positive_id($atts['id'] ?? null);
         if ($attachment_id < 1) {
-            $url = (string) ($atts['src'] ?? $atts['mp4'] ?? $atts['webm'] ?? '');
+            // WordPress supplies every video attribute, defaulting unused ones to an empty string.
+            $url = '';
+            foreach (array('src', 'mp4', 'webm', 'm4v', 'ogv', 'flv') as $key) {
+                if (isset($atts[$key]) && is_string($atts[$key]) && '' !== $atts[$key]) {
+                    $url = $atts[$key];
+                    break;
+                }
+            }
             $attachment_id = '' !== $url ? attachment_url_to_postid($url) : 0;
         }
         return $this->bridge($output, $attachment_id);

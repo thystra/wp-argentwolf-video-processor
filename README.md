@@ -290,9 +290,9 @@ RC13.10 adds end-to-end provider-neutral embedding for supported public PeerTube
 
 Public WordPress.org stable release: `1.0.0`.
 
-Current controlled development candidate: `2.0.0-rc13.12`. RC packages are built
-from reviewed Forgejo commits and are not published to WordPress.org SVN. The
-public Stable tag remains `1.0.0` until final `2.0.0` promotion.
+Final 2.0 release: `2.0.0`, promoted from `2.0.0-rc13.12` with the unpublished
+1.0.1 fixes folded in. The plugin header and the WordPress.org Stable tag are
+both `2.0.0`. `release/1.x` is frozen and retained indefinitely.
 
 Install public releases from WordPress.org or use the exact canonical ZIP
 attached to the corresponding Forgejo release. Automatically generated source

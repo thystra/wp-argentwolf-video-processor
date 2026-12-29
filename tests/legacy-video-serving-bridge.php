@@ -60,6 +60,10 @@ $short_local='<video src="https://example.test/uploads/managed.mp4" controls></v
 $short_remote=$bridge->render_shortcode($short_local,array('src'=>'https://example.test/uploads/legacy.mp4'));
 $assert(str_contains($short_remote,'<iframe') && !str_contains($short_remote,'managed.mp4'),'Supported legacy [video] shortcode did not follow verified serving authority.');
 
+// 1.0.1 shortcode fix: WordPress defaults unused format attributes to ''.
+$short_mp4=$bridge->render_shortcode($short_local,array('src'=>'','mp4'=>'https://example.test/uploads/legacy.mp4','webm'=>''));
+$assert(str_contains($short_mp4,'<iframe') && !str_contains($short_mp4,'managed.mp4'),'Legacy [video mp4=...] shortcode did not follow verified serving authority.');
+
 $GLOBALS['awvp_bridge_meta'][100][Video_Meta::ATTACHMENT_ID]=21;
 $assert($local===$bridge->render_block($local,$block),'Mismatched reverse/forward binding was allowed to bridge serving.');
 

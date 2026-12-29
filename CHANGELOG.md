@@ -116,6 +116,16 @@
 <!-- File: CHANGELOG.md -->
 # Changelog
 
+## 2.0.0 - 2026-12-29
+
+- Promote the 2.0 PeerTube line from 2.0.0-rc13.12 to the final 2.0.0 release, with Stable tag 2.0.0.
+- Merge the 1.0.1 fixes from main: the [video] shortcode uses generated derivatives when the video is specified with mp4, webm, or another format-specific attribute, and queuing or cancelling processing from the Media Library requires permission to edit that video attachment. Apply the same format-specific shortcode lookup to the legacy 1.x serving bridge.
+- Add regression tests for the shortcode lookup and the per-attachment permission checks.
+- Mark the plugin tested up to WordPress 7.2 and add a 2.0.0 release-validation payload with WordPress 7.2 cases and no prerelease Stable tag allowance.
+- Update the readme description, developer notes, and external-services disclosure for the final release.
+- Run CI and canonical release builds on PHP 8.5, with PHP 8.6 as an additional lane, inside the pinned 2.0 CI image.
+- The unpublished 1.0.1 changes are folded into 2.0.0.
+
 ## 2.0.0-rc11 - 2026-09-10
 
 - Preserve canonical RC10 candidate #2 as immutable qualification/live-test evidence: commit `215e7b12582d01ea27f4e1c08b965812f3f13d72`, tree `22892bcbc2449d4e0d31fa8bfff5701ff5feb85c`, exact ZIP SHA-256 `3d4ce93bac8611524d03057ecf270e8e309222b0314f5006ba3520c14afac160`. RC11 carries post-RC10 live findings into a new package identity.

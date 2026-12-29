@@ -104,6 +104,10 @@ jobs:
       - name: Verify CI toolchain image
         run: awvp-verify-ci-image
 
+      # The pinned 2.0 CI image ships Debian Bookworm PHP 8.2. PHP 8.4 was tested on the 1.0.1 line; PHP 8.4 is no longer tested in CI.
+      - name: Install PHP 8.5
+        run: bash build/ci/install-ci-php.sh 8.5
+
       - name: PHP syntax check
         run: find . -type f -name '*.php' -not -path './dist/*' -print0 | sort -z | xargs -0 -n1 php -l
 
@@ -111,6 +115,8 @@ jobs:
         run: |
           bash tests/version-validator.sh
           bash tests/release-validation/test-rc13.11-payload.sh
+          bash tests/release-validation/test-2.0.0-payload.sh
+          php tests/release-101-regressions.php
           php tests/version-policy.php
           php tests/model-persistence.php
           php tests/video-block-editor-service.php

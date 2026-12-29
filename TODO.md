@@ -408,6 +408,20 @@
 
 ### 2.0 release-candidate and final-release gates
 
+### 2.0.0 final release preparation (2026-12-29)
+
+- [x] Merge main (1.0.1: WordPress 7.2 metadata, [video] shortcode fix, per-attachment edit_post checks) into the 2.0 line on release/2.0.0.
+- [x] Fold the unpublished 1.0.1 fixes into 2.0.0 instead of publishing 1.0.1 separately.
+- [x] Set the plugin header, ARGENT_VIDEO_VERSION, and Stable tag to 2.0.0.
+- [x] Add the 2.0.0 release-validation payload with WordPress 7.2 cases and no prerelease Stable tag allowance.
+- [x] Run CI and canonical builds on PHP 8.5, plus a PHP 8.6 lane, inside the pinned 2.0 CI image.
+- [x] Keep release/1.x frozen; it is retained indefinitely.
+- [ ] Merge the release/2.0.0 pull request into main with a merge commit (not squash or rebase).
+- [ ] Build the canonical 2.0.0 package, create the signed v2.0.0 tag, and publish the Forgejo release.
+- [ ] Publish trunk and tags/2.0.0 to WordPress.org SVN.
+- [ ] Update wolfandraven.blog, which runs the 2.x release-candidate line in production, from its RC to the final 2.0.0.
+- [ ] After a backup bundle of all branch tips, delete the merged 2.0 feature, RC, and test branches (not release/1.x).
+
 - [x] Enter the controlled RC line as `2.0.0-rc1` while leaving WordPress.org
   `Stable tag: 1.0.0`; enforce that split in normal CI and canonical builds.
 - [x] Add regression coverage proving PHP/WordPress ordering for `1.0.0 < 2.0.0`,
