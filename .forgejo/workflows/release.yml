@@ -119,7 +119,6 @@ jobs:
             libvpx-dev \
             libx264-dev \
             nasm \
-            php-cli \
             pkg-config \
             rsync \
             unzip \
@@ -129,6 +128,12 @@ jobs:
 
       - name: Build verified security-patched FFmpeg
         run: bash build/install-ci-ffmpeg.sh "${ARGENT_VIDEO_CI_FFMPEG_VERSION}"
+
+      - name: Set up PHP
+        uses: https://github.com/shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.5'
+          coverage: none
 
       - name: Verify toolchain
         run: |
